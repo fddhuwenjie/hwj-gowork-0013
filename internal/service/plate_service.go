@@ -115,11 +115,6 @@ func (s *Service) FinishUse(id, jobID string, usedImpressions int) (plate.Plate,
 
 func (s *Service) Clean(id string) (plate.Plate, error) {
 	return s.store.Update(id, func(p plate.Plate) (plate.Plate, error) {
-		if p.Status == plate.StatusScrapped {
-			p.Status = plate.StatusAvailable
-			p.CurrentJobID = ""
-			return p, nil
-		}
 		if p.Status != plate.StatusPendingCleaning {
 			return plate.Plate{}, ErrInvalidState
 		}
