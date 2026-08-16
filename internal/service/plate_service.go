@@ -77,6 +77,9 @@ func (s *Service) StartUse(id, jobID string) (plate.Plate, error) {
 		if p.Status != plate.StatusAssigned {
 			return plate.Plate{}, ErrInvalidState
 		}
+		if p.CurrentJobID != jobID {
+			return plate.Plate{}, ErrJobMismatch
+		}
 		p.Status = plate.StatusInUse
 		return p, nil
 	})
