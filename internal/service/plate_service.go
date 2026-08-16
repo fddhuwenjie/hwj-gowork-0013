@@ -55,7 +55,7 @@ func (s *Service) Assign(id, jobID string) (plate.Plate, error) {
 	}
 
 	return s.store.Update(id, func(p plate.Plate) (plate.Plate, error) {
-		if p.Status != plate.StatusAvailable {
+		if p.Status != plate.StatusAvailable && p.Status != plate.StatusAssigned {
 			if p.Status == plate.StatusAssigned || p.Status == plate.StatusInUse {
 				return plate.Plate{}, ErrAlreadyOccupied
 			}
