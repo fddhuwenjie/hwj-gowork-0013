@@ -55,15 +55,20 @@ func (s *Service) Assign(id, jobID string) (plate.Plate, error) {
 	}
 
 	return s.store.Update(id, func(p plate.Plate) (plate.Plate, error) {
-		if p.Status != plate.StatusAvailable && p.Status != plate.StatusAssigned {
-			if p.Status == plate.StatusAssigned || p.Status == plate.StatusInUse {
-				return plate.Plate{}, ErrAlreadyOccupied
-			}
+		switch p.Status {
+		case plate.StatusAvailable:
+			// Only an available plate can be assigned to a work order.
+			p.Status = plate.StatusAssigned
+			p.CurrentJobID = jobID
+			return p, nil
+		case plate.StatusAssigned, plate.StatusInUse:
+			// Already occupied by a work order; reject and leave the
+			// first assignment untouched. Re-assignment is only allowed
+			// after cleaning returns the plate to available.
+			return plate.Plate{}, ErrAlreadyOccupied
+		default:
 			return plate.Plate{}, ErrInvalidState
 		}
-		p.Status = plate.StatusAssigned
-		p.CurrentJobID = jobID
-		return p, nil
 	})
 }
 
