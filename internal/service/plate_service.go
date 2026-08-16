@@ -107,7 +107,7 @@ func (s *Service) FinishUse(id, jobID string, usedImpressions int) (plate.Plate,
 		if p.TotalImpressions >= p.MaxImpressions {
 			p.Status = plate.StatusPendingScrap
 		} else {
-			p.Status = plate.StatusAvailable
+			p.Status = plate.StatusPendingCleaning
 		}
 		return p, nil
 	})
