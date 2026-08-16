@@ -212,3 +212,75 @@ func TestScrapAfterMaxImpressionsAndNoRecovery(t *testing.T) {
 		t.Fatalf("scrapped plate state invalid: %+v", got)
 	}
 }
+
+// TestFinishUseAtExactMaxImpressions verifies the boundary condition: when the
+// cumulative print count exactly reaches the maximum, the plate must go straight
+// to pending_scrap rather than pending_cleaning.
+func TestFinishUseAtExactMaxImpressions(t *testing.T) {
+	h := newTestHandler()
+	p := mustRegister(t, h, "P001", 100)
+
+	if rr := doRequest(t, h, http.MethodPost, plateURL(p.ID, "assign"), map[string]string{"job_id": "JOB-1"}); rr.Code != http.StatusOK {
+		t.Fatalf("assign status = %d, body = %s", rr.Code, rr.Body.String())
+	}
+	if rr := doRequest(t, h, http.MethodPost, plateURL(p.ID, "start"), map[string]string{"job_id": "JOB-1"}); rr.Code != http.StatusOK {
+		t.Fatalf("start status = %d, body = %s", rr.Code, rr.Body.String())
+	}
+
+	rr := doRequest(t, h, http.MethodPost, plateURL(p.ID, "finish"), map[string]any{"job_id": "JOB-1", "used_impressions": 100})
+	if rr.Code != http.StatusOK {
+		t.Fatalf("finish status = %d, body = %s", rr.Code, rr.Body.String())
+	}
+	var finished plate.Plate
+	if err := json.Unmarshal(rr.Body.Bytes(), &finished); err != nil {
+		t.Fatal(err)
+	}
+	if finished.TotalImpressions != 100 {
+		t.Fatalf("total impressions = %d, want 100", finished.TotalImpressions)
+	}
+	if finished.Status != plate.StatusPendingScrap {
+		t.Fatalf("status at exact max = %s, want pending_scrap", finished.Status)
+	}
+
+	// A plate that has reached the scrap threshold cannot re-enter the cleaning flow.
+	if rr := doRequest(t, h, http.MethodPost, plateURL(p.ID, "clean"), nil); rr.Code != http.StatusConflict {
+		t.Fatalf("clean pending scrap status = %d, body = %s", rr.Code, rr.Body.String())
+	}
+}
+
+// TestFinishUseBelowMaxStillCirculatesThroughCleaning verifies that when the
+// cumulative print count stays below the maximum, the plate can still continue
+// circulating through the cleaning flow and be reassigned.
+func TestFinishUseBelowMaxStillCirculatesThroughCleaning(t *testing.T) {
+	h := newTestHandler()
+	p := mustRegister(t, h, "P001", 100)
+
+	if rr := doRequest(t, h, http.MethodPost, plateURL(p.ID, "assign"), map[string]string{"job_id": "JOB-1"}); rr.Code != http.StatusOK {
+		t.Fatalf("assign status = %d, body = %s", rr.Code, rr.Body.String())
+	}
+	if rr := doRequest(t, h, http.MethodPost, plateURL(p.ID, "start"), map[string]string{"job_id": "JOB-1"}); rr.Code != http.StatusOK {
+		t.Fatalf("start status = %d, body = %s", rr.Code, rr.Body.String())
+	}
+	if rr := doRequest(t, h, http.MethodPost, plateURL(p.ID, "finish"), map[string]any{"job_id": "JOB-1", "used_impressions": 99}); rr.Code != http.StatusOK {
+		t.Fatalf("finish status = %d, body = %s", rr.Code, rr.Body.String())
+	}
+
+	rr := doRequest(t, h, http.MethodGet, plateURL(p.ID, ""), nil)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("get plate status = %d, body = %s", rr.Code, rr.Body.String())
+	}
+	var finished plate.Plate
+	if err := json.Unmarshal(rr.Body.Bytes(), &finished); err != nil {
+		t.Fatal(err)
+	}
+	if finished.Status != plate.StatusPendingCleaning {
+		t.Fatalf("status below max = %s, want pending_cleaning", finished.Status)
+	}
+
+	if rr := doRequest(t, h, http.MethodPost, plateURL(p.ID, "clean"), nil); rr.Code != http.StatusOK {
+		t.Fatalf("clean status = %d, body = %s", rr.Code, rr.Body.String())
+	}
+	if rr := doRequest(t, h, http.MethodPost, plateURL(p.ID, "assign"), map[string]string{"job_id": "JOB-2"}); rr.Code != http.StatusOK {
+		t.Fatalf("reassign after cleaning status = %d, body = %s", rr.Code, rr.Body.String())
+	}
+}
