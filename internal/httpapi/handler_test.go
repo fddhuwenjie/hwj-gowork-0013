@@ -88,6 +88,31 @@ func TestWorkOrderOccupationPreventsSecondAssignment(t *testing.T) {
 	}
 }
 
+func TestStartUseRejectsDifferentWorkOrder(t *testing.T) {
+	h := newTestHandler()
+	p := mustRegister(t, h, "P001", 1000)
+
+	if rr := doRequest(t, h, http.MethodPost, plateURL(p.ID, "assign"), map[string]string{"job_id": "JOB-1"}); rr.Code != http.StatusOK {
+		t.Fatalf("assign status = %d, body = %s", rr.Code, rr.Body.String())
+	}
+	rr := doRequest(t, h, http.MethodPost, plateURL(p.ID, "start"), map[string]string{"job_id": "JOB-2"})
+	if rr.Code != http.StatusConflict {
+		t.Fatalf("start with different job status = %d, body = %s", rr.Code, rr.Body.String())
+	}
+
+	rr = doRequest(t, h, http.MethodGet, plateURL(p.ID, ""), nil)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("get plate status = %d, body = %s", rr.Code, rr.Body.String())
+	}
+	var got plate.Plate
+	if err := json.Unmarshal(rr.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != plate.StatusAssigned || got.CurrentJobID != "JOB-1" {
+		t.Fatalf("unexpected plate state: %+v", got)
+	}
+}
+
 func TestCleaningGateBeforeReassign(t *testing.T) {
 	h := newTestHandler()
 	p := mustRegister(t, h, "P001", 1000)
